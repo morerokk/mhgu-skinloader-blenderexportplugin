@@ -1,0 +1,5 @@
+# local test material: holds third-party models, game-derived output and machine-specific paths
+test/
+dist/
+__pycache__/
+*.pyc
