@@ -85,7 +85,10 @@ VRM add-on, so run those without `--factory-startup`.
 - **No physics.** Hair, skirts, coats and tails move stiffly with the bone they hang from. Legs can clip through a
   long skirt when running.
 - **Proportions change.** Limbs are stretched to the hunter's lengths, so a model with short arms gets longer
-  ones. The neck is the exception: **Neck Length** (default 0.25) keeps most of the model's own neck, because the
+  ones. The torso-to-leg ratio always becomes the hunter's, because the joints have to sit at the hunter's hip,
+  knee, ankle and shoulder heights for the animations to bend the model in the right places: a leggy model gets
+  a longer torso and shorter legs. The torso stretches evenly as one piece, wherever the rig's chest bone sits.
+  The neck is the exception: **Neck Length** (default 0.25) keeps most of the model's own neck, because the
   hunter's is far longer than an anime model's. At 1 the head sits exactly on the hunter's head joint and the neck
   looks stretched; lower values sit the head lower, and the game then turns it around a point slightly inside
   the lower head.

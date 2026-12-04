@@ -438,7 +438,20 @@ def _rotation(a, b):
     return np.eye(3) + vx + vx @ vx / (1 + c)
 
 
+def _even_torso(src, tgt):
+    """The torso stretches as one piece: the model's chest joint is put where the hunter's sits between spine and
+    neck (about 40 % up). Rigs put their 'chest' anywhere from mid-torso to where the arms attach (Raven: 87 %),
+    and stretching spine and chest separately then squashes the waist and stretches the upper chest (x0.6 / x2.5)."""
+    src = dict(src)
+    a, b = np.linalg.norm(tgt[2] - tgt[1]), np.linalg.norm(tgt[3] - tgt[2])
+    src[2] = src[1] + a / (a + b) * (src[3] - src[1])
+    return src
+
+
 def auto_scale(src, tgt):
+    """overall size: the length-weighted geometric mean of hunter / model segment lengths. It sets only the size:
+    the torso-to-leg ratio follows the hunter's joint heights whatever the size."""
+    src = _even_torso(src, tgt)
     num = den = 0.0
     for a, b in SEG.items():
         ls, lt = np.linalg.norm(src[b] - src[a]), np.linalg.norm(tgt[b] - tgt[a])
@@ -456,7 +469,7 @@ def segment_maps(src_m, tgt, scale, neck=NECK_DEFAULT):
     neck: 0 keeps the model's own neck length (the head sits on it, a little below the hunter's head joint, which
     the game still turns the head around), 1 stretches the neck to the hunter's (head on the hunter's head joint).
     Anime models have far shorter necks than the hunter's, so 1 looks stretched (about 1.6x on the test models)."""
-    src = {k: scale * p for k, p in src_m.items()}
+    src = _even_torso({k: scale * p for k, p in src_m.items()}, tgt)
     tgt = dict(tgt)
     ds, dt = src[4] - src[3], tgt[4] - tgt[3]
     tgt[4] = tgt[3] + ds + min(max(neck, 0.0), 1.0) * (dt - ds)
