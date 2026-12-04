@@ -99,6 +99,30 @@ def bone_table(arm):
     return out
 
 
+def bone_geometry(arm):
+    """{bone: (parent or None, head position in world space)} for finding bones by shape."""
+    mw = arm.matrix_world
+    return {b.name: (b.parent.name if b.parent else None, np.array(mw @ b.head_local, np.float64))
+            for b in arm.data.bones}
+
+
+def bone_mass(context, arm):
+    """{bone: summed skin weight} over the visible meshes on the armature (finds the head by its face)."""
+    out = {}
+    for o in context.scene.objects:
+        if o.type != 'MESH' or not o.visible_get():
+            continue
+        if not any(m.type == 'ARMATURE' and m.object == arm for m in o.modifiers):
+            continue
+        names = {g.index: g.name for g in o.vertex_groups}
+        for v in o.data.vertices:
+            for g in v.groups:
+                n = names.get(g.group)
+                if n is not None:
+                    out[n] = out.get(n, 0.0) + g.weight
+    return out
+
+
 def vrm_humanoid(arm):
     """{VRM humanoid bone name: bone} from the VRM add-on's data, if the model came in as VRM."""
     out = {}
@@ -128,7 +152,7 @@ def vrm_humanoid(arm):
 
 def resolve_roles(arm, settings=None):
     """{role: bone}: the panel's choices where set, the automatic guess for the rest."""
-    auto, warn = fit.auto_map(bone_table(arm), vrm_humanoid(arm))
+    auto, warn = fit.auto_map(bone_table(arm), vrm_humanoid(arm), bone_geometry(arm), bone_mass(bpy.context, arm))
     roles = dict(auto)
     if settings is not None:
         for r in fit.ROLES:
@@ -291,6 +315,13 @@ def material_colour(mat):
             img = _upstream_image(s)
             if img is not None:
                 return img, col
+    for n in nt.nodes:                       # custom node groups (XPS Tools, MToon ...): a colour-named input
+        if n.type == 'GROUP':
+            for s in n.inputs:
+                if s.is_linked and re.search(r'(diffuse|albedo|base ?colou?r|main|lit colou?r|^colou?r$)', s.name, re.I):
+                    img = _upstream_image(s)
+                    if img is not None:
+                        return img, col
     imgs = [n.image for n in nt.nodes if n.type == 'TEX_IMAGE' and n.image is not None]
     named = [i for i in imgs if _COLOUR.search(i.name) and not _NOT_COLOUR.search(i.name)]
     rest = [i for i in imgs if not _NOT_COLOUR.search(i.name)]

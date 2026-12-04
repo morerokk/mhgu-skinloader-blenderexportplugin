@@ -67,6 +67,9 @@ _CORE = {
     'lowerleg': 'lower_leg', 'shin': 'lower_leg', 'calf': 'lower_leg', 'knee': 'lower_leg', 'ひざ': 'lower_leg',
     'foot': 'foot', 'ankle': 'foot', '足首': 'foot',
     'leg': 'leg',               # Mixamo: lower leg (next to 'UpLeg'); older Unity rigs: upper leg
+    # XNALara / XPS: 'root hips', 'spine lower', 'arm left shoulder 2', 'leg right knee' ...
+    'roothips': 'hips', 'spinelower': 'spine', 'spinemiddle': 'chest', 'spineupper': 'upper_chest',
+    'headnecklower': 'neck', 'shoulder1': 'shoulder', 'shoulder2': 'upper_arm',
 }
 _SIDED = {'shoulder', 'upper_arm', 'lower_arm', 'hand', 'upper_leg', 'lower_leg', 'foot', 'leg'}
 
@@ -83,8 +86,11 @@ def _side_and_core(name):
         side = m.group(1).lower()
     s = _PREFIX.sub('', s)
     low = s.lower()
-    m = re.match(r'^(left|right)[ _.\-]?(.*)$', low)
+    m = re.match(r'^(?:arm|leg)[ _.\-](left|right|l|r)[ _.\-](.+)$', low)      # XPS 'arm left elbow'
     if m:
+        side, low = m.group(1)[0], m.group(2)
+    elif re.match(r'^(left|right)[ _.\-]?(.*)$', low):
+        m = re.match(r'^(left|right)[ _.\-]?(.*)$', low)
         side, low = m.group(1)[0], m.group(2)
     else:
         m = re.match(r'^(.*?)[ _.\-](l|r|left|right)$', low)
@@ -104,7 +110,224 @@ def _side_and_core(name):
     return side, core
 
 
-def auto_map(bones, vrm=None):
+def structural_map(geo, mass=None):
+    """Find the humanoid bones by shape, for rigs whose names say nothing ('Bone10' ... from game rips).
+    geo: {bone: (parent or None, head position (3,) in world space)}. Needs a standing humanoid in T- or A-pose.
+    mass: {bone: total skin weight on it} (optional): picks the head (the face sits on it) over hair roots.
+    -> ({role: bone}, [notes])"""
+    if len(geo) < 15:
+        return {}, ['too few bones to find a body by shape']
+    roots0 = [n for n, (p, _) in geo.items() if p is None]
+    if len(roots0) > 1:              # several roots (Unity FBX: the Hips bone became the armature object):
+        geo = dict(geo)              # join them under a virtual root at their centre
+        centre0 = np.mean([np.asarray(geo[r][1], np.float64) for r in roots0], 0)
+        for r in roots0:
+            geo[r] = (_VROOT, geo[r][1])
+        geo[_VROOT] = (None, centre0)
+    names = list(geo)
+    P = {n: np.asarray(geo[n][1], np.float64) for n in names}
+    children = {}
+    for n in names:
+        children.setdefault(geo[n][0], []).append(n)
+    roots = children.get(None, [])
+    allp = np.array([P[n] for n in names])
+    ext = allp.max(0) - allp.min(0)
+    # up: the larger of the Z / Y extents (X is the arm span in Blender's usual import), pointing to where most
+    # bones are (head, face, hair and fingers sit above the hips)
+    ax = 2 if ext[2] >= ext[1] else 1
+    up = np.zeros(3)
+    up[ax] = 1.0
+    root = max(roots, key=lambda r: len(_desc(r, children)))
+    if (allp[:, ax] > P[root][ax]).mean() < 0.5:
+        up = -up
+    h = allp @ up
+    floor, top = h.min(), h.max()
+    H = top - floor
+
+    def height(n):
+        return (P[n] @ up - floor) / H
+
+    sub_min, sub_max, sub_n = {}, {}, {}
+
+    def stats(n):
+        if n not in sub_min:
+            hs = [height(n)]
+            k = 1
+            for c in children.get(n, []):
+                stats(c)
+                hs += [sub_min[c], sub_max[c]]
+                k += sub_n[c]
+            sub_min[n], sub_max[n], sub_n[n] = min(hs), max(hs), k
+        return sub_min[n]
+    for r in roots:
+        stats(r)
+    # spine chain: from the root, always into the child that reaches highest
+    chain, n = [], root
+    while True:
+        chain.append(n)
+        up_kids = [c for c in children.get(n, []) if sub_max[c] > height(n) + 0.02]
+        if not up_kids:
+            break
+        n = max(up_kids, key=lambda c: (sub_max[c], sub_n[c]))
+    # legs: subtrees hanging off the root's side of the chain that reach the floor. Both legs can hang from one
+    # pelvis bone: follow single floor-reaching children down to where they split.
+    def split(c):
+        n = c
+        while True:
+            kids = [k for k in children.get(n, []) if sub_min[k] < 0.08]
+            if len(kids) >= 2:
+                return kids
+            if len(kids) == 1 and np.linalg.norm(lateral(kids[0])) < 0.03 * H:
+                n = kids[0]
+                continue
+            return [c]
+    centre = P[chain[len(chain) // 2]]
+
+    def lateral(n):
+        d = P[n] - centre
+        return d - up * (d @ up)
+    leg_starts = []
+    for b in chain[:max(1, len(chain) // 2)]:
+        for c in children.get(b, []):
+            if c not in chain and sub_min[c] < 0.08:
+                leg_starts += [(b, k) for k in split(c)]
+
+    def walk(start, key):
+        out, n = [], start
+        while n is not None:
+            out.append(n)
+            kids = children.get(n, [])
+            n = max(kids, key=key) if kids else None
+        return out
+    legs = []
+    for b, c in leg_starts:
+        lc = walk(c, lambda k: (-sub_min[k], sub_n[k]))       # down the lowest-reaching child
+        lc = [x for x in lc if np.linalg.norm(lateral(x)) > 0.02 * H or height(x) < 0.4] or lc
+        legs.append((b, lc))
+    notes = []
+    if len(legs) < 2:
+        return {}, ['could not find two legs by shape']
+    # forward: the way the feet point (toes in front of the ankles); left = up x forward
+    fwd = np.zeros(3)
+    for b, lc in legs:
+        ank = next((x for x in lc if height(x) < 0.12), lc[-1])
+        tip = lc[-1]
+        d = P[tip] - P[ank]
+        fwd += d - up * (d @ up)
+    if np.linalg.norm(fwd) < 1e-6 * H:
+        fwd = np.array([0.0, -1.0, 0.0]) if ax == 2 else np.array([0.0, 0.0, 1.0])
+        notes.append('feet show no direction: assumed the model faces -Y')
+    fwd /= np.linalg.norm(fwd)
+    left = np.cross(up, fwd)
+
+    def sideways(n):                 # distance along the left-right axis (hair and capes trail backwards)
+        return abs(lateral(n) @ left)
+
+    def side_reach(n):
+        return max(sideways(x) for x in _desc(n, children) + [n])
+    arms_roots = []
+    for b in chain:
+        for c in children.get(b, []):
+            if c not in chain and side_reach(c) > 0.28 * H and sub_min[c] > 0.35:
+                arms_roots.append((b, c))
+
+    def side_of(n):
+        return 'l' if lateral(n) @ left > 0 else 'r'
+    roles = {}
+    by_side = {}
+
+    def leg_score(lc):               # a leg reaches the floor in a few long bones; cloth chains in many short ones
+        down = [x for x in lc if height(x) >= 0.12]
+        return (height(lc[0]) - 0.12) / max(1, len(down) - 1)
+    for b, lc in legs:
+        s = side_of(lc[-1])
+        if s not in by_side or leg_score(lc) > leg_score(by_side[s][1]):
+            by_side[s] = (b, lc)
+    if set(by_side) != {'l', 'r'}:
+        return {}, ['found legs on one side only']
+    for s, (b, lc) in by_side.items():
+        hip = lc[0]
+        ankle = next((x for x in lc if height(x) < 0.12), lc[-2] if len(lc) > 2 else lc[-1])
+        i_a = lc.index(ankle)
+        mid = (height(hip) + height(ankle)) / 2
+        knee = min(lc[1:i_a] or [lc[0]], key=lambda x: abs(height(x) - mid))
+        roles['upper_leg_' + s], roles['lower_leg_' + s], roles['foot_' + s] = hip, knee, ankle
+    hips_bone = max((b for b, _ in by_side.values()), key=chain.index)
+    roles['hips'] = hips_bone
+    arm_side = {}
+    for b, c in arms_roots:
+        s = side_of(max(_desc(c, children) + [c], key=sideways))
+        if s not in arm_side or side_reach(c) > side_reach(arm_side[s][1]):
+            arm_side[s] = (b, c)
+    if set(arm_side) != {'l', 'r'}:
+        return {}, ['found arms on one side only']
+    for s, (b, c) in arm_side.items():
+        ac = walk(c, lambda k: (side_reach(k), sub_n[k]))
+        # wrist: the first bone that fans out into three or more fingers; else at 85 % of the reach
+        reach = max(sideways(x) for x in ac)
+
+        def fingers(x):              # branches that reach well past the joint (helper bones stay near it)
+            return sum(1 for k in children.get(x, []) if side_reach(k) - sideways(x) > 0.03 * H)
+        cand = [(fingers(x), -i, x) for i, x in enumerate(ac) if sideways(x) >= 0.6 * reach and fingers(x) >= 3]
+        wrist = max(cand)[2] if cand else next(x for x in ac if sideways(x) >= 0.85 * reach)
+        iw = ac.index(wrist)
+        before = [x for x in ac[:iw] if sideways(x) > 0.05 * H]
+        best = None
+        for i, u in enumerate(before):                 # upper arm about 1.15 x the forearm
+            for e in before[i + 1:]:
+                a, f = np.linalg.norm(P[e] - P[u]), np.linalg.norm(P[wrist] - P[e])
+                if f < 0.04 * H or a < 0.04 * H:
+                    continue
+                score = abs(math.log(a / f) - math.log(1.15))
+                if best is None or score < best[0]:
+                    best = (score, u, e)
+        if best is None:
+            return {}, ['could not find the elbows by shape']
+        _, ua, el = best
+        roles['upper_arm_' + s], roles['lower_arm_' + s], roles['hand_' + s] = ua, el, wrist
+        iu = ac.index(ua)
+        if iu > 0:
+            roles['shoulder_' + s] = ac[iu - 1]
+    chest = min((b for b, _ in arm_side.values()), key=chain.index)
+    ic = chain.index(chest)
+    roles['chest'] = chest
+    roles['spine'] = chain[chain.index(hips_bone) + 1] if chain.index(hips_bone) + 1 < ic else chest
+    # head: above the shoulders, near the centre line, the bone with the most children (eyes, jaw, hair roots)
+    shoulder_h = max(height(roles['upper_arm_l']), height(roles['upper_arm_r']))
+    arm_bones = {x for _, c in arm_side.values() for x in _desc(c, children) + [c]}
+    above = [x for x in _desc(chest, children) if x not in arm_bones and height(x) > shoulder_h
+             and sideways(x) < 0.05 * H]
+    if above:
+        if mass:
+            head = max(above, key=lambda x: (mass.get(x, 0.0), len(children.get(x, []))))
+        else:
+            head = max(above, key=lambda x: (len(children.get(x, [])), -height(x)))
+        roles['head'] = head
+        path, x = [], geo[head][0]
+        while x is not None and x != chest:
+            path.append(x)
+            x = geo[x][0]
+        if path:
+            roles['neck'] = path[-1]                  # the first bone above the chest towards the head
+    if 'head' not in roles:
+        return {}, ['could not find the head by shape']
+    notes.append('bones found by shape (the names gave no clue): check them in the Bones panel')
+    return {r: b for r, b in roles.items() if b != _VROOT}, notes
+
+
+_VROOT = '\0root'
+
+
+def _desc(n, children):
+    out, todo = [], list(children.get(n, []))
+    while todo:
+        x = todo.pop()
+        out.append(x)
+        todo += children.get(x, [])
+    return out
+
+
+def auto_map(bones, vrm=None, geo=None, mass=None):
     """bones: {name: (parent name or None, depth)}. vrm: {vrm humanoid name: bone name} if the model has
     VRM humanoid data. -> ({role: bone name}, [warnings])"""
     roles, warn = {}, []
@@ -153,6 +376,14 @@ def auto_map(bones, vrm=None):
         roles['spine'] = roles.pop('chest')
         if 'upper_chest' in roles:
             roles['chest'] = roles.pop('upper_chest')
+    required = [r for r in ROLES if r not in OPTIONAL and r != 'hips']
+    if geo is not None and any(r not in roles for r in required):
+        shape, notes = structural_map(geo, mass)
+        if shape and all(r in shape for r in required):
+            named = {k: v for k, v in roles.items() if k in required}
+            # names win where they exist, unless too few were found to be trusted on their own
+            roles = dict(shape) if len(named) < len(required) // 2 else {**shape, **roles}
+        warn += notes
     for r in ROLES:
         if r not in roles and r not in OPTIONAL:
             warn.append('no bone found for %s' % ROLE_LABEL[r])

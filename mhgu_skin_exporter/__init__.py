@@ -81,7 +81,8 @@ class MHGU_OT_detect_bones(Operator):
             self.report({'ERROR'}, str(e))
             return {'CANCELLED'}
         s.armature = arm
-        roles, warn = fit.auto_map(build.bone_table(arm), build.vrm_humanoid(arm))
+        roles, warn = fit.auto_map(build.bone_table(arm), build.vrm_humanoid(arm), build.bone_geometry(arm),
+                                   build.bone_mass(context, arm))
         for r in fit.ROLES:
             setattr(s, 'bone_' + r, roles.get(r, ''))
         if warn:
@@ -219,11 +220,39 @@ class MHGU_PT_bones(Panel):
         lay.label(text='Empty fields use the automatic guess')
 
 
+class MHGU_OT_import_xps(Operator):
+    bl_idname = 'mhgu_skin.import_xps'
+    bl_label = 'Import XNALara / XPS'
+    bl_description = 'Import an XNALara / XPS model (.mesh, .mesh.ascii, .xps) with its bones, weights and textures'
+    bl_options = {'REGISTER', 'UNDO'}
+    filepath: StringProperty(subtype='FILE_PATH')
+    filter_glob: StringProperty(default='*.mesh;*.ascii;*.xps', options={'HIDDEN'})
+
+    def invoke(self, context, event):
+        context.window_manager.fileselect_add(self)
+        return {'RUNNING_MODAL'}
+
+    def execute(self, context):
+        from . import xps
+        try:
+            arm = xps.import_xps(self.filepath, context)
+        except Exception as e:                              # noqa: BLE001
+            traceback.print_exc()
+            self.report({'ERROR'}, 'Could not read %s: %s' % (os.path.basename(self.filepath), e))
+            return {'CANCELLED'}
+        context.scene.mhgu_skin.armature = arm
+        return {'FINISHED'}
+
+
+def menu_import(self, context):
+    self.layout.operator(MHGU_OT_import_xps.bl_idname, text='XNALara / XPS (.mesh, .ascii, .xps)')
+
+
 def menu_export(self, context):
     self.layout.operator(MHGU_OT_export.bl_idname, text='MHGU Skin (Skin Loader)')
 
 
-CLASSES = (MHGUSkinPreferences, MHGUSkinSettings, MHGU_OT_detect_bones, MHGU_OT_preview, MHGU_OT_export,
+CLASSES = (MHGUSkinPreferences, MHGUSkinSettings, MHGU_OT_detect_bones, MHGU_OT_preview, MHGU_OT_export, MHGU_OT_import_xps,
            MHGU_PT_panel, MHGU_PT_bones)
 
 
@@ -232,10 +261,12 @@ def register():
         bpy.utils.register_class(c)
     bpy.types.Scene.mhgu_skin = PointerProperty(type=MHGUSkinSettings)
     bpy.types.TOPBAR_MT_file_export.append(menu_export)
+    bpy.types.TOPBAR_MT_file_import.append(menu_import)
 
 
 def unregister():
     bpy.types.TOPBAR_MT_file_export.remove(menu_export)
+    bpy.types.TOPBAR_MT_file_import.remove(menu_import)
     del bpy.types.Scene.mhgu_skin
     for c in reversed(CLASSES):
         bpy.utils.unregister_class(c)

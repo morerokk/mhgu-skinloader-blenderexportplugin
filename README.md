@@ -1,6 +1,6 @@
 # MHGU Skin Exporter
 
-A Blender add-on that turns a humanoid model (FBX, glTF/GLB, VRM, or a .blend) into a skin for
+A Blender add-on that turns a humanoid model (FBX, glTF/GLB, VRM, XNALara/XPS, or a .blend) into a skin for
 [Skin Loader](https://gamebanana.com/mods/744723), the Monster Hunter Generations Ultimate mod that shows a custom
 model on your hunter. It works on Nintendo Switch, Eden, Ryujinx and MHGURecomp.
 
@@ -15,7 +15,8 @@ You bring the model; the add-on fits it onto the hunter's skeleton and writes th
   - Eden / yuzu: right-click the game > Dump RomFS
   - MHGURecomp: point it at the MHGURecomp folder (it finds `build/data/romfs` or `data/romfs` itself)
 - In the game: [Skin Loader](https://gamebanana.com/mods/744723) and [Purple-lib](https://gamebanana.com/mods/740376)
-- For VRM files: the [VRM add-on for Blender](https://vrm-addon-for-blender.info/)
+- For VRM files: the [VRM add-on for Blender](https://vrm-addon-for-blender.info/). XNALara / XPS models need
+  nothing extra: the add-on imports them itself.
 
 ## Install
 
@@ -25,7 +26,9 @@ You bring the model; the add-on fits it onto the hunter's skeleton and writes th
 
 ## Use
 
-1. Import your model as you normally would (File > Import > FBX / glTF / VRM), or open your .blend.
+1. Import your model as you normally would (File > Import > FBX / glTF / VRM), or open your .blend. For
+   XNALara / XPS models use File > Import > **XNALara / XPS (.mesh, .ascii, .xps)**: it reads `.mesh`, `.mesh.ascii`
+   and `.xps` files with their bones, weights and diffuse textures (the textures must sit next to the model).
 2. Set it up the way it should look: shape keys at the values you want, and hide anything you don't want in the
    game (props, alternative outfits). **What is visible in the viewport is what gets exported.**
 3. Open the sidebar in the 3D View (N) > **MHGU Skin**.
@@ -52,6 +55,8 @@ versions from the same model.
 blender -b --factory-startup --python cli.py -- model.fbx --romfs "D:/MHGU/romfs" --name "My Skin" --out out
 ```
 
+XNALara / XPS files work here too (`model.mesh`, `model.mesh.ascii`, `model.xps`).
+
 Options: `--sex both|f|m`, `--tex 512|1024|2048`, `--size 1.0`, `--neck 0.25`, `--bone role=BoneName` (override a bone),
 `--textures DIR` (find missing texture files), `--skip-untextured`, `--preview preview.blend`. VRM files need the
 VRM add-on, so run those without `--factory-startup`.
@@ -59,8 +64,11 @@ VRM add-on, so run those without `--factory-startup`.
 ## What it does
 
 - **Bones.** The hunter has 20 bones: hips, spine, chest, neck, head, shoulders, upper arms, forearms, hands, thighs,
-  shins and feet. Bone names are recognised in the Unity, VRM, Mixamo, MMD (Japanese), Blender / Rigify, Unreal and
-  3ds Max Biped styles, and VRM humanoid data is used when the model has it. Every other bone (fingers, toes, hair,
+  shins and feet. Bone names are recognised in the Unity, VRM, Mixamo, MMD (Japanese), XNALara / XPS, Blender /
+  Rigify, Unreal and 3ds Max Biped styles, and VRM humanoid data is used when the model has it. When the names say
+  nothing (game rips with bones called `Bone10`, `Bone11` ...), the bones are found by the skeleton's shape: the
+  chains that reach the floor in a few long bones are the legs, the ones that reach farthest sideways and end in
+  fingers are the arms, and the head is the bone above the shoulders that carries the most skin weight. Every other bone (fingers, toes, hair,
   skirt, tail, accessories) follows its nearest mapped parent.
 - **Fit.** The model is scaled to the hunter, then each limb is turned and stretched onto the hunter's: A-pose arms
   come out in the hunter's T-pose, and joints line up with the hunter's so the game's animations bend the model in
@@ -90,7 +98,8 @@ VRM add-on, so run those without `--factory-startup`.
 ## Troubleshooting
 
 - *"No MHGU RomFS at ..."*: the folder must contain `nativeNX/arc/player/com/f/001/body.arc`.
-- *"Bones not found"*: pick them in the Bones panel.
+- *"Bones not found"*: pick them in the Bones panel. Finding bones by shape needs a standing model in T- or
+  A-pose; check its picks after Detect Bones, especially the head and hands on models with many hair or cloth bones.
 - *Texture could not be loaded*: Blender can't find the image file. File > External Data > Find Missing Files.
 - *A part is white or a flat colour*: its material has no image texture in Blender. Give the material's Base Color
   an image texture, or hide that mesh.

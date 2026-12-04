@@ -5,7 +5,8 @@
           [--sex both|f|m] [--tex 512|1024|2048] [--size 1.0] [--neck 0.25] [--bone role=BoneName ...] [--skip-untextured]
           [--textures DIR] [--preview FILE.blend]
 
-MODEL: .fbx, .glb / .gltf, .vrm (needs the VRM add-on: leave out --factory-startup) or .blend.
+MODEL: .fbx, .glb / .gltf, .vrm (needs the VRM add-on: leave out --factory-startup), XNALara / XPS
+(.mesh, .mesh.ascii, .xps) or .blend.
 Every visible mesh on the model's armature is exported, with shape keys as they are set in the file.
 --bone overrides one automatic bone choice; roles: hips spine chest upper_chest neck head shoulder_l upper_arm_l
 lower_arm_l hand_l (and _r) upper_leg_l lower_leg_l foot_l (and _r).
@@ -32,6 +33,9 @@ def load(path):
         bpy.ops.import_scene.fbx(filepath=path)
     elif ext in ('.glb', '.gltf'):
         bpy.ops.import_scene.gltf(filepath=path)
+    elif ext in ('.mesh', '.ascii', '.xps'):
+        from mhgu_skin_exporter import xps
+        xps.import_xps(path, bpy.context)
     elif ext == '.vrm':
         if not hasattr(bpy.ops.import_scene, 'vrm'):
             sys.exit('VRM import needs the "VRM format" add-on enabled (run Blender without --factory-startup)')

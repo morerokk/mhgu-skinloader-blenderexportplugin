@@ -1,7 +1,7 @@
 schema_version = "1.0.0"
 
 id = "mhgu_skin_exporter"
-version = "0.1.0"
+version = "0.2.0"
 name = "MHGU Skin Exporter"
 tagline = "Export humanoid models as MHGU skins for Skin Loader"
 maintainer = "MHGU Skin Exporter contributors"
