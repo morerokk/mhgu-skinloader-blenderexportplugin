@@ -244,8 +244,39 @@ class MHGU_OT_import_xps(Operator):
         return {'FINISHED'}
 
 
+class MHGU_OT_import_smd(Operator):
+    bl_idname = 'mhgu_skin.import_smd'
+    bl_label = 'Import Valve SMD / QC'
+    bl_description = ('Import a Valve Source model: an .smd, or a .qc with every model part it lists, with bones, '
+                      'weights and textures (PNG / TGA; VTF needs converting first)')
+    bl_options = {'REGISTER', 'UNDO'}
+    filepath: StringProperty(subtype='FILE_PATH')
+    filter_glob: StringProperty(default='*.smd;*.qc', options={'HIDDEN'})
+
+    def invoke(self, context, event):
+        context.window_manager.fileselect_add(self)
+        return {'RUNNING_MODAL'}
+
+    def execute(self, context):
+        from . import smd
+        notes = []
+        try:
+            arm = smd.import_smd(self.filepath, context, notes.append)
+        except Exception as e:                              # noqa: BLE001
+            traceback.print_exc()
+            self.report({'ERROR'}, 'Could not read %s: %s' % (os.path.basename(self.filepath), e))
+            return {'CANCELLED'}
+        for n in notes:
+            print('[MHGU Skin]', n)
+            if 'not' in n:
+                self.report({'WARNING'}, n)
+        context.scene.mhgu_skin.armature = arm
+        return {'FINISHED'}
+
+
 def menu_import(self, context):
     self.layout.operator(MHGU_OT_import_xps.bl_idname, text='XNALara / XPS (.mesh, .ascii, .xps)')
+    self.layout.operator(MHGU_OT_import_smd.bl_idname, text='Valve SMD / QC (.smd, .qc)')
 
 
 def menu_export(self, context):
@@ -253,6 +284,7 @@ def menu_export(self, context):
 
 
 CLASSES = (MHGUSkinPreferences, MHGUSkinSettings, MHGU_OT_detect_bones, MHGU_OT_preview, MHGU_OT_export, MHGU_OT_import_xps,
+           MHGU_OT_import_smd,
            MHGU_PT_panel, MHGU_PT_bones)
 
 

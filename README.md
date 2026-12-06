@@ -1,6 +1,6 @@
 # MHGU Skin Exporter
 
-A Blender add-on that turns a humanoid model (FBX, glTF/GLB, VRM, XNALara/XPS, or a .blend) into a skin for
+A Blender add-on that turns a humanoid model (FBX, glTF/GLB, VRM, XNALara/XPS, Valve SMD, or a .blend) into a skin for
 [Skin Loader](https://gamebanana.com/mods/744723), the Monster Hunter Generations Ultimate mod that shows a custom
 model on your hunter. It works on Nintendo Switch, Eden, Ryujinx and MHGURecomp.
 
@@ -15,8 +15,8 @@ You bring the model; the add-on fits it onto the hunter's skeleton and writes th
   - Eden / yuzu: right-click the game > Dump RomFS
   - MHGURecomp: point it at the MHGURecomp folder (it finds `build/data/romfs` or `data/romfs` itself)
 - In the game: [Skin Loader](https://gamebanana.com/mods/744723) and [Purple-lib](https://gamebanana.com/mods/740376)
-- For VRM files: the [VRM add-on for Blender](https://vrm-addon-for-blender.info/). XNALara / XPS models need
-  nothing extra: the add-on imports them itself.
+- For VRM files: the [VRM add-on for Blender](https://vrm-addon-for-blender.info/). XNALara / XPS and Valve SMD
+  models need nothing extra: the add-on imports them itself.
 
 ## Install
 
@@ -29,6 +29,9 @@ You bring the model; the add-on fits it onto the hunter's skeleton and writes th
 1. Import your model as you normally would (File > Import > FBX / glTF / VRM), or open your .blend. For
    XNALara / XPS models use File > Import > **XNALara / XPS (.mesh, .ascii, .xps)**: it reads `.mesh`, `.mesh.ascii`
    and `.xps` files with their bones, weights and diffuse textures (the textures must sit next to the model).
+   For Valve Source models use File > Import > **Valve SMD / QC (.smd, .qc)**: pick the `.qc` to bring in every
+   model part it lists and find the textures through its `$cdmaterials` folders, or a single `.smd`. Textures must
+   be PNG / TGA / JPG (convert VTF first, e.g. with VTFEdit); DMX parts are not read.
 2. Set it up the way it should look: shape keys at the values you want, and hide anything you don't want in the
    game (props, alternative outfits). **What is visible in the viewport is what gets exported.**
 3. Open the sidebar in the 3D View (N) > **MHGU Skin**.
@@ -55,7 +58,7 @@ versions from the same model.
 blender -b --factory-startup --python cli.py -- model.fbx --romfs "D:/MHGU/romfs" --name "My Skin" --out out
 ```
 
-XNALara / XPS files work here too (`model.mesh`, `model.mesh.ascii`, `model.xps`).
+XNALara / XPS files (`model.mesh`, `model.mesh.ascii`, `model.xps`) and Valve `model.qc` / `model.smd` work here too.
 
 Options: `--sex both|f|m`, `--tex 512|1024|2048`, `--size 1.0`, `--neck 0.25`, `--bone role=BoneName` (override a bone),
 `--textures DIR` (find missing texture files), `--skip-untextured`, `--preview preview.blend`. VRM files need the
@@ -64,7 +67,7 @@ VRM add-on, so run those without `--factory-startup`.
 ## What it does
 
 - **Bones.** The hunter has 20 bones: hips, spine, chest, neck, head, shoulders, upper arms, forearms, hands, thighs,
-  shins and feet. Bone names are recognised in the Unity, VRM, Mixamo, MMD (Japanese), XNALara / XPS, Blender /
+  shins and feet. Bone names are recognised in the Unity, VRM, Mixamo, MMD (Japanese), XNALara / XPS, Valve Biped, Blender /
   Rigify, Unreal and 3ds Max Biped styles, and VRM humanoid data is used when the model has it. When the names say
   nothing (game rips with bones called `Bone10`, `Bone11` ...), the bones are found by the skeleton's shape: the
   chains that reach the floor in a few long bones are the legs, the ones that reach farthest sideways and end in

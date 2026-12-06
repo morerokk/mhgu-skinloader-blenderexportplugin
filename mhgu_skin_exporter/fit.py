@@ -58,7 +58,7 @@ _CORE = {
     'upperchest': 'upper_chest', 'spine2': 'upper_chest', 'spine02': 'upper_chest', 'chest2': 'upper_chest',
     '上半身3': 'upper_chest',
     'neck': 'neck', 'neck1': 'neck', 'neck01': 'neck', '首': 'neck',
-    'head': 'head', '頭': 'head',
+    'head': 'head', 'head1': 'head', '頭': 'head',
     'shoulder': 'shoulder', 'clavicle': 'shoulder', 'collar': 'shoulder', 'collarbone': 'shoulder', '肩': 'shoulder',
     'upperarm': 'upper_arm', 'arm': 'upper_arm', '腕': 'upper_arm',
     'lowerarm': 'lower_arm', 'forearm': 'lower_arm', 'elbow': 'lower_arm', 'ひじ': 'lower_arm',

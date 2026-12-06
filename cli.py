@@ -6,7 +6,7 @@
           [--textures DIR] [--preview FILE.blend]
 
 MODEL: .fbx, .glb / .gltf, .vrm (needs the VRM add-on: leave out --factory-startup), XNALara / XPS
-(.mesh, .mesh.ascii, .xps) or .blend.
+(.mesh, .mesh.ascii, .xps), Valve .smd / .qc or .blend.
 Every visible mesh on the model's armature is exported, with shape keys as they are set in the file.
 --bone overrides one automatic bone choice; roles: hips spine chest upper_chest neck head shoulder_l upper_arm_l
 lower_arm_l hand_l (and _r) upper_leg_l lower_leg_l foot_l (and _r).
@@ -36,6 +36,9 @@ def load(path):
     elif ext in ('.mesh', '.ascii', '.xps'):
         from mhgu_skin_exporter import xps
         xps.import_xps(path, bpy.context)
+    elif ext in ('.smd', '.qc'):
+        from mhgu_skin_exporter import smd
+        smd.import_smd(path, bpy.context)
     elif ext == '.vrm':
         if not hasattr(bpy.ops.import_scene, 'vrm'):
             sys.exit('VRM import needs the "VRM format" add-on enabled (run Blender without --factory-startup)')
